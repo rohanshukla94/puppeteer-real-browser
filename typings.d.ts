@@ -2,7 +2,7 @@ declare module "puppeteer-real-browser" {
 	import type { Browser, Page } from "rebrowser-puppeteer-core";
 	import type { GhostCursor } from "ghost-cursor";
 
-	export function connect(options: Options): Promise<ConnectResult>;
+	export function connect(options?: Options): Promise<ConnectResult>;
 
 	interface PageWithCursor extends Page {
 		realClick: GhostCursor["click"];
@@ -16,7 +16,7 @@ declare module "puppeteer-real-browser" {
 
 	interface Options {
 		args?: string[];
-		headless?: boolean;
+		headless?: boolean | string;
 		customConfig?: import("chrome-launcher").Options;
 		proxy?: ProxyOptions;
 		turnstile?: boolean;
@@ -27,8 +27,8 @@ declare module "puppeteer-real-browser" {
 	}
 
 	interface ProxyOptions {
-		host: string;
-		port: number;
+		host?: string;
+		port?: number;
 		username?: string;
 		password?: string;
 	}
