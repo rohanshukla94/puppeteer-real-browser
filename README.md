@@ -47,6 +47,38 @@ if you are using linux:
 sudo apt-get install xvfb
 ```
 
+The library will automatically reuse `CHROME_PATH`, `CHROME_BIN`, `PUPPETEER_EXECUTABLE_PATH`, or a common Chrome/Chromium installation path when one is available.
+
+## Using Your Fork
+
+If you want to try this in a real project, push your fork to GitHub first and install it from the repo or a branch. That is the safest workflow while you are still validating changes.
+
+Example using a branch from your fork:
+
+```bash
+npm install github:<your-github-user>/puppeteer-real-browser#<branch-name>
+```
+
+You can also pin a tag or commit:
+
+```bash
+npm install github:<your-github-user>/puppeteer-real-browser#<tag-or-commit>
+```
+
+Why GitHub first:
+
+- You can test the fork in a real app without publishing a public package.
+- You can update the branch and retest quickly.
+- You avoid taking over package versioning before the fork is stable.
+
+Publish to npm only after the fork is working the way you want in a real project. If you do publish it, use a new package name, ideally a scoped one such as:
+
+```bash
+@your-scope/puppeteer-real-browser
+```
+
+Do not publish this fork to npm under the original package name unless you control that package on npm.
+
 ## Include
 
 ### CommonJS
@@ -104,7 +136,7 @@ test();
 **args:** If there is an additional flag you want to add when starting Chromium, you can send it with this string.
 Supported flags: https://github.com/GoogleChrome/chrome-launcher/blob/main/docs/chrome-flags-for-tools.md
 
-**customConfig:** https://github.com/GoogleChrome/chrome-launcher The browser is initialized with this library. What you send with this object is added as a direct initialization argument. You should use the initialization values in this repo. You should set the userDataDir option here and if you want to specify a custom chrome path, you should set it with the chromePath value.
+**customConfig:** https://github.com/GoogleChrome/chrome-launcher The browser is initialized with this library. What you send with this object is added as a direct initialization argument. If you do not provide `userDataDir`, the library creates a temporary profile directory automatically and cleans it up when the browser disconnects. If you want to specify a custom Chrome path, set it with `chromePath`.
 
 **turnstile:** Cloudflare Turnstile automatically clicks on Captchas if set to true
 
@@ -113,6 +145,28 @@ Supported flags: https://github.com/GoogleChrome/chrome-launcher/blob/main/docs/
 **disableXvfb:** In Linux, when headless is false, a virtual screen is created and the browser is run there. You can set this value to true if you want to see the browser.
 
 **ignoreAllFlags** If true, all initialization arguments are overridden. This includes the let's get started page that appears on the first load.
+
+## Tests
+
+Default tests are offline smoke tests that validate launch, page instrumentation, and the mouse-coordinate patch without depending on external websites.
+
+```bash
+npm test
+```
+
+You can also run the module-specific smoke suites directly:
+
+```bash
+npm run cjs_test
+npm run esm_test
+```
+
+The old live website checks are still available, but they require internet access, a working Chrome installation, and a clean IP:
+
+```bash
+npm run cjs_live_test
+npm run esm_live_test
+```
 
 ## How to Install Puppeteer-extra Plugins?
 
@@ -174,6 +228,54 @@ docker run puppeteer-real-browser-project
 This library is completely open source and is constantly being updated. Please star this repo to support this project. Starring and supporting the project will ensure that it receives updates. If you want to support it further, you can consider sponsoring me (https://github.com/sponsors/zfcsoftware)
 
 ## Quick Questions and Answers
+
+### My selector uses `:has-text()` and fails. Why?
+
+`puppeteer-real-browser` uses Puppeteer APIs, not Playwright selector syntax. A selector like:
+
+```js
+button:has-text("Login")
+```
+
+is not valid for `document.querySelector()` and is not valid as a plain CSS selector in Puppeteer.
+
+Use one of these approaches instead:
+
+1. Plain CSS if the element already has a stable selector:
+
+```js
+await page.click('button[type="submit"]');
+```
+
+2. Puppeteer text selectors at the `page` level:
+
+```js
+await page.click('text/Login');
+```
+
+3. Manual DOM lookup by text when you are inside `page.evaluate()`:
+
+```js
+const clicked = await page.evaluate(() => {
+  const candidates = [...document.querySelectorAll('button, input[type="submit"], [role="button"]')];
+  const target = candidates.find(node => {
+    const text = (node.innerText || node.value || '').trim().toLowerCase();
+    return text === 'login' || text === 'sign in';
+  });
+
+  if (!target) return false;
+  target.click();
+  return true;
+});
+```
+
+If your code currently does this:
+
+```js
+document.querySelector('button[type="submit"], input[type="submit"], button:has-text("Login")')
+```
+
+split it into CSS selectors and text-based lookup instead of combining them into one selector string.
 
 ### I Cannot Access Functions in Window Object What Should I Do?
 

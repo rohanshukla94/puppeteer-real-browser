@@ -16,9 +16,8 @@ WORKDIR /app
 
 COPY package*.json ./
 
-RUN npm update
-RUN npm install
+RUN npm ci
 COPY . .
 
 # Command to run the application
-CMD ["npm", "run","cjs_test"]
+CMD ["npm", "test"]

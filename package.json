@@ -13,8 +13,11 @@
   },
   "typings": "typings.d.ts",
   "scripts": {
-    "esm_test": "node ./test/esm/test.js",
-    "cjs_test": "node ./test/cjs/test.js"
+    "test": "npm run cjs_test && npm run esm_test",
+    "cjs_test": "node --test ./test/cjs/test.js",
+    "esm_test": "node --test ./test/esm/test.js",
+    "cjs_live_test": "node --test ./test/cjs/live.test.js",
+    "esm_live_test": "node --test ./test/esm/live.test.js"
   },
   "keywords": [
     "cf-bypass",
@@ -36,7 +39,7 @@
     "puppeteer-undetectable-cf-bypass"
   ],
   "author": "zfc-software",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "chrome-launcher": "^1.1.2",
     "ghost-cursor": "^1.3.0",

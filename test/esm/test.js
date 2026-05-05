@@ -1,123 +1,95 @@
-import test from 'node:test';
-import assert from 'node:assert';
-import { connect } from '../../lib/esm/index.mjs';
+import test from "node:test";
+import assert from "node:assert";
+import { connect } from "../../lib/esm/index.mjs";
 
-const realBrowserOption = {
-    args: ["--start-maximized"],
-    turnstile: true,
-    headless: false,
-    // disableXvfb: true,
-    // ignoreAllFlags:true,
-    customConfig: {},
-    connectOption: {
-        defaultViewport: null
-    },
-    plugins: []
+const smokeOptions = {
+  args: ["--window-size=1280,800", "--no-first-run", "--no-default-browser-check"],
+  headless: true,
+  turnstile: false,
+  disableXvfb: true,
+  customConfig: {},
+  connectOption: {
+    defaultViewport: null,
+  },
+  plugins: [],
+};
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function waitForInstrumentation(page, timeout = 5000) {
+  const start = Date.now();
 
-// test('Puppeteer Extra Plugin', async () => {
-//     /*
-//     Run with:
-//     npm i puppeteer-extra-plugin-click-and-wait
-//     */
-//     const clickAndWait = await (await import('puppeteer-extra-plugin-click-and-wait')).default
-//     realBrowserOption.plugins = [
-//         clickAndWait()
-//     ]
-//     const { page, browser } = await connect(realBrowserOption)
-//     await page.goto("https://google.com", { waitUntil: "domcontentloaded" })
-//     await page.clickAndWaitForNavigation('body')
-//     await browser.close()
-// })
-
-test('DrissionPage Detector', async () => {
-    const { page, browser } = await connect(realBrowserOption)
-    await page.goto("https://web.archive.org/web/20240913054632/https://drissionpage.pages.dev/");
-    await page.realClick("#detector")
-    let result = await page.evaluate(() => { return document.querySelector('#isBot span').textContent.includes("not") ? true : false })
-    await browser.close()
-    assert.strictEqual(result, true, "DrissionPage Detector test failed!")
-})
-
-test('Brotector, a webdriver detector', async () => {
-    const { page, browser } = await connect(realBrowserOption)
-    await page.goto("https://kaliiiiiiiiii.github.io/brotector/");
-    await new Promise(r => setTimeout(r, 3000));
-    let result = await page.evaluate(() => { return document.querySelector('#table-keys').getAttribute('bgcolor') })
-    await browser.close()
-    assert.strictEqual(result === "darkgreen", true, "Brotector, a webdriver detector test failed!")
-})
-
-test('Cloudflare WAF', async () => {
-    const { page, browser } = await connect(realBrowserOption)
-    await page.goto("https://nopecha.com/demo/cloudflare");
-    let verify = null
-    let startDate = Date.now()
-    while (!verify && (Date.now() - startDate) < 30000) {
-        verify = await page.evaluate(() => { return document.querySelector('.link_row') ? true : null }).catch(() => null)
-        await new Promise(r => setTimeout(r, 1000));
+  while (typeof page.realClick !== "function") {
+    if (Date.now() - start > timeout) {
+      throw new Error("Timed out waiting for page instrumentation.");
     }
-    await browser.close()
-    assert.strictEqual(verify === true, true, "Cloudflare WAF test failed!")
-})
 
+    await wait(100);
+  }
+}
 
-test('Cloudflare Turnstile', async () => {
-    const { page, browser } = await connect(realBrowserOption)
-    await page.goto("https://turnstile.zeroclover.io/");
-    await page.waitForSelector('[type="submit"]')
-    let token = null
-    let startDate = Date.now()
-    while (!token && (Date.now() - startDate) < 30000) {
-        token = await page.evaluate(() => {
-            try {
-                let item = document.querySelector('[name="cf-turnstile-response"]').value
-                return item && item.length > 20 ? item : null
-            } catch (e) {
-                return null
-            }
-        })
-        await new Promise(r => setTimeout(r, 1000));
-    }
-    await browser.close()
-    // if (token !== null) console.log('Cloudflare Turnstile Token: ' + token);
-    assert.strictEqual(token !== null, true, "Cloudflare turnstile test failed!")
-})
+test("connect adds real cursor helpers and patches mouse coordinates", { timeout: 30000 }, async () => {
+  const { browser, page } = await connect(smokeOptions);
 
+  try {
+    assert.strictEqual(typeof page.realClick, "function");
+    assert.ok(page.realCursor);
 
+    await page.goto(
+      `data:text/html,${encodeURIComponent(`
+        <button id="target" style="margin:80px;width:160px;height:60px">Click</button>
+        <div id="result">pending</div>
+        <script>
+          document.getElementById('target').addEventListener('click', (event) => {
+            document.getElementById('result').textContent = JSON.stringify({
+              deltaX: event.screenX - event.clientX,
+              deltaY: event.screenY - event.clientY,
+              screenX: window.screenX,
+              screenY: window.screenY
+            });
+          });
+        </script>
+      `)}`,
+      { waitUntil: "load" }
+    );
 
-test('Fingerprint JS Bot Detector', async () => {
-    const { page, browser } = await connect(realBrowserOption)
-    await page.goto("https://fingerprint.com/products/bot-detection/");
-    await new Promise(r => setTimeout(r, 5000));
-    const detect = await page.evaluate(() => {
-        return document.querySelector('.HeroSection-module--botSubTitle--2711e').textContent.includes("not") ? true : false
-    })
-    await browser.close()
-    assert.strictEqual(detect, true, "Fingerprint JS Bot Detector test failed!")
-})
+    await page.waitForSelector("#target");
+    await page.click("#target");
+    await page.waitForFunction(
+      () => document.querySelector("#result").textContent !== "pending"
+    );
 
+    const result = JSON.parse(
+      await page.$eval("#result", (element) => element.textContent)
+    );
+    assert.strictEqual(result.deltaX, result.screenX);
+    assert.strictEqual(result.deltaY, result.screenY);
+  } finally {
+    await browser.close();
+  }
+});
 
-// If you fail this test, your ip address probably has a high spam score. Please use a mobile or clean ip address.
-test('Datadome Bot Detector', async (t) => {
-    const { page, browser } = await connect(realBrowserOption)
-    await page.goto("https://antoinevastel.com/bots/datadome");
-    const check = await page.waitForSelector('nav #navbarCollapse').catch(() => null)
-    await browser.close()
-    assert.strictEqual(check ? true : false, true, "Datadome Bot Detector test failed! [This may also be because your ip address has a high spam score. Please try with a clean ip address.]")
-})
+test("new pages are instrumented automatically", { timeout: 30000 }, async () => {
+  const { browser } = await connect(smokeOptions);
 
-// If this test fails, please first check if you can access https://antcpt.com/score_detector/
-test('Recaptcha V3 Score (hard)', async () => {
-    const { page, browser } = await connect(realBrowserOption)
-    await page.goto("https://antcpt.com/score_detector/");
-    await page.realClick("button")
-    await new Promise(r => setTimeout(r, 5000));
-    const score = await page.evaluate(() => {
-        return document.querySelector('big').textContent.replace(/[^0-9.]/g, '')
-    })
-    await browser.close()
-    // if (Number(score) >= 0.7) console.log('Recaptcha V3 Score: ' + score);
-    assert.strictEqual(Number(score) >= 0.7, true, "(please first check if you can access https://antcpt.com/score_detector/.) Recaptcha V3 Score (hard) should be >=0.7. Score Result: " + score)
-})
+  try {
+    const newPage = await browser.newPage();
+    await waitForInstrumentation(newPage);
+
+    assert.strictEqual(typeof newPage.realClick, "function");
+    assert.ok(newPage.realCursor);
+
+    await newPage.goto("data:text/html,<title>smoke</title>", {
+      waitUntil: "load",
+    });
+
+    const userAgent = await newPage.evaluate(() => navigator.userAgent);
+    assert.ok(userAgent.includes("Chrome"));
+
+    await newPage.close();
+  } finally {
+    await browser.close();
+  }
+});
